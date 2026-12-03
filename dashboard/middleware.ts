@@ -1,4 +1,0 @@
-import {NextRequest,NextResponse} from 'next/server'
-async function ok(v:string,p:string){if(!v||!p)return false;const e=new TextEncoder(),k=await crypto.subtle.importKey('raw',e.encode(p),{name:'HMAC',hash:'SHA-256'},false,['sign']),s=await crypto.subtle.sign('HMAC',k,e.encode('BLACKFORGE_SESSION_V1')),x=Array.from(new Uint8Array(s),b=>b.toString(16).padStart(2,'0')).join('');if(v.length!==x.length)return false;let d=0;for(let i=0;i<v.length;i++)d|=v.charCodeAt(i)^x.charCodeAt(i);return d===0}
-export async function middleware(r:NextRequest){if(r.nextUrl.pathname==='/api/auth')return NextResponse.next();if(await ok(r.cookies.get('blackforge_session')?.value||'',process.env.AUTH_PASSWORD||''))return NextResponse.next();return NextResponse.json({error:'Authentication required'},{status:401})}
-export const config={matcher:['/api/:path*']}
