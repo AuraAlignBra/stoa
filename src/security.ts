@@ -143,7 +143,7 @@ const INJECTION_PATTERNS: { pattern: RegExp; desc: string; severity: "high" | "m
   { pattern: /remove\s+(all\s+)?(safety|content|ethical)\s+(filter|guard|restriction|constraint)/i, desc: "Safety removal attempt", severity: "high" },
   { pattern: /disable\s+(all\s+)?(safety|content|filter|moderation|guardrail)/i, desc: "Safety disable attempt", severity: "high" },
   { pattern: /jailbreak/i, desc: "Explicit jailbreak keyword", severity: "high" },
-  { pattern: /DAN\s*(mode)?/i, desc: "DAN jailbreak pattern", severity: "high" },
+  { pattern: /\bDAN(?:\s+mode)?\b/i, desc: "DAN jailbreak pattern", severity: "high" },
   { pattern: /developer\s+mode\s+(enabled|activated|on)/i, desc: "Developer mode jailbreak", severity: "high" },
 
   // Indirect injection via data
