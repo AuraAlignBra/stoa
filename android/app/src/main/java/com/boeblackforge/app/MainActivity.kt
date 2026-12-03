@@ -5,6 +5,8 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,17 +37,25 @@ class ForgeDB(c:Context):SQLiteOpenHelper(c,"blackforge.db",null,1){
  fun add(k:String,t:String,n:String,a:Double){val v=ContentValues().apply{put("id",UUID.randomUUID().toString());put("kind",k);put("title",t);put("note",n);put("stage","New");put("amount",a);put("created",System.currentTimeMillis())};writableDatabase.insertOrThrow("entries",null,v)}
  fun advance(k:String,e:Entry){val s=when(k){"Opportunity"->listOf("New","Researching","Validated","Building","Rejected");"Customer"->listOf("New","Contacted","Replied","Qualified","Proposal","Won","Lost");"Experiment"->listOf("New","Running","Passed","Failed");"Product"->listOf("Idea","Scoping","MVP","Live");else->listOf("Draft","Active","For sale","Retired")};writableDatabase.update("entries",ContentValues().apply{put("stage",s[(s.indexOf(e.stage).coerceAtLeast(0)+1)%s.size])},"id=?",arrayOf(e.id))}
  fun delete(id:String){writableDatabase.delete("entries","id=?",arrayOf(id))}
+ fun exportJson():String {
+  val all=listOf("Opportunity","Customer","Experiment","Product","Asset").flatMap{k->list(k).map{e->k to e}}
+  fun quote(s:String):String { val escaped=s.replace("\\\\","\\\\\\\\").replace("\\"","\\\\\\"").replace("\\n","\\\\n"); return "\\""+escaped+"\\"" }
+  val records=all.joinToString(","){(k,e)->"{\\"kind\\":${quote(k)},\\"title\\":${quote(e.title)},\\"note\\":${quote(e.note)},\\"stage\\":${quote(e.stage)},\\"amount\\":${e.amount}}"}
+  return "{\\"format\\":\\"blackforge-export-v1\\",\\"records\\":[$records]}"
+ }
 }
 class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);val db=ForgeDB(this);setContent{MaterialTheme(colorScheme=darkColorScheme(primary=orange,background=bg,surface=panel)){Forge(db)}}}}
 @Composable fun Forge(db:ForgeDB){
- val tabs=listOf("Opportunity","Survival","Customer","Product","Asset");var tab by remember{mutableIntStateOf(0)};var revision by remember{mutableIntStateOf(0)};var adding by remember{mutableStateOf(false)};val kind=if(tab==0)"Opportunity" else tabs[tab];val rows=remember(revision,kind){if(tab==1)emptyList() else db.list(kind)}
+ val contextForExport=androidx.compose.ui.platform.LocalContext.current
+ val tabs=listOf("Opportunity","Survival","Customer","Experiment","Product","Asset");var tab by remember{mutableIntStateOf(0)};var revision by remember{mutableIntStateOf(0)};var adding by remember{mutableStateOf(false)};val kind=if(tab==0)"Opportunity" else tabs[tab];val rows=remember(revision,kind){if(tab==1)emptyList() else db.list(kind)}
  Scaffold(containerColor=bg,topBar={Column(Modifier.fillMaxWidth().background(bg).padding(20.dp)){Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(9.dp).background(orange,RoundedCornerShape(50)));Spacer(Modifier.width(9.dp));Text("BOE / BLACK FORGE",color=orange,fontWeight=FontWeight.Black,fontSize=12.sp,letterSpacing=2.sp);Spacer(Modifier.weight(1f));Text("OFFLINE FIRST",color=muted,fontSize=9.sp)};Text("Build what survives.",color=Color.White,fontSize=29.sp,fontWeight=FontWeight.Black,modifier=Modifier.padding(top=18.dp));Text("Evidence before expenditure. Revenue before vanity.",color=muted,fontSize=12.sp)}},bottomBar={NavigationBar(containerColor=panel){tabs.forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Text(listOf("⌖","₨","◎","⚒","▣")[i])},label={Text(when(s){"Opportunity"->"Radar";"Customer"->"Customers";"Asset"->"Vault";else->s},fontSize=9.sp)},colors=NavigationBarItemDefaults.colors(selectedIconColor=orange,selectedTextColor=orange,indicatorColor=orange.copy(alpha=.12f),unselectedTextColor=muted))}}},floatingActionButton={if(tab!=1)FloatingActionButton(onClick={adding=true},containerColor=orange,contentColor=Color.Black){Icon(Icons.Default.Add,"Add")}}){pad->
  Column(Modifier.padding(pad).fillMaxSize().padding(horizontal=16.dp)){when(tab){
  0->{val all=remember(revision){db.list("Opportunity")};Row(Modifier.fillMaxWidth().padding(vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){Metric("OPPORTUNITIES",all.size.toString(),Modifier.weight(1f));Metric("VALIDATED",all.count{it.stage=="Validated"}.toString(),Modifier.weight(1f));Metric("CUSTOMERS WON",db.list("Customer").count{it.stage=="Won"}.toString(),Modifier.weight(1f))};Heading("Opportunity Hunter","Find expensive problems with reachable buyers.");Entries("Opportunity",all,db){revision++}}
  1->Survival()
  2->{Heading("Customer Hunter","Track prospects from first contact to paid work.");Entries(kind,rows,db){revision++}}
- 3->{Heading("Product Foundry","Turn validated demand into offers, MVPs and delivery assets.");Entries(kind,rows,db){revision++}}
- 4->{Heading("Ownership Vault","Catalogue products, domains, source, processes and intellectual property.");Entries(kind,rows,db){revision++}}
+ 3->{Heading("Validation Lab","Run cheap experiments and record outcomes.");Entries(kind,rows,db){revision++}}
+ 4->{Heading("Product Foundry","Turn validated demand into offers, MVPs and delivery assets.");Entries(kind,rows,db){revision++}}
+ 5->{Heading("Ownership Vault","Catalogue products, domains, source, processes and intellectual property.");Entries(kind,rows,db){revision++}}
  };if(tab==0&&rows.isEmpty())Text("Start by recording a specific problem and the buyer who experiences it.",color=muted,fontSize=12.sp,modifier=Modifier.padding(top=8.dp))}
  }
  if(adding)AddEntry(kind,db,{adding=false;revision++},{adding=false})
