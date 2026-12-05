@@ -27,6 +27,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.ceil
 private val bg=Color(0xFF090B0E);private val panel=Color(0xFF171B21);private val orange=Color(0xFFFF7A1A);private val muted=Color(0xFF9BA3AE)
 data class Entry(val id:String,val title:String,val note:String,val stage:String,val amount:Double)
@@ -39,16 +41,19 @@ class ForgeDB(c:Context):SQLiteOpenHelper(c,"blackforge.db",null,1){
  fun delete(id:String){writableDatabase.delete("entries","id=?",arrayOf(id))}
  fun exportJson():String {
   val all=listOf("Opportunity","Customer","Experiment","Product","Asset").flatMap{k->list(k).map{e->k to e}}
-  fun quote(s:String):String { val escaped=s.replace("\\\\","\\\\\\\\").replace("\\"","\\\\\\"").replace("\\n","\\\\n"); return "\\""+escaped+"\\"" }
-  val records=all.joinToString(","){(k,e)->"{\\"kind\\":${quote(k)},\\"title\\":${quote(e.title)},\\"note\\":${quote(e.note)},\\"stage\\":${quote(e.stage)},\\"amount\\":${e.amount}}"}
-  return "{\\"format\\":\\"blackforge-export-v1\\",\\"records\\":[$records]}"
+  val records=JSONArray()
+  all.forEach{(kind,e)->records.put(JSONObject().put("kind",kind).put("id",e.id).put("title",e.title).put("note",e.note).put("stage",e.stage).put("amount",e.amount))}
+  return JSONObject().put("format","blackforge-export-v1").put("records",records).toString(2)
  }
 }
 class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);val db=ForgeDB(this);setContent{MaterialTheme(colorScheme=darkColorScheme(primary=orange,background=bg,surface=panel)){Forge(db)}}}}
 @Composable fun Forge(db:ForgeDB){
  val contextForExport=androidx.compose.ui.platform.LocalContext.current
+ val exportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
+  if(uri!=null) contextForExport.contentResolver.openOutputStream(uri)?.use{it.write(db.exportJson().toByteArray(Charsets.UTF_8))}
+ }
  val tabs=listOf("Opportunity","Survival","Customer","Experiment","Product","Asset");var tab by remember{mutableIntStateOf(0)};var revision by remember{mutableIntStateOf(0)};var adding by remember{mutableStateOf(false)};val kind=if(tab==0)"Opportunity" else tabs[tab];val rows=remember(revision,kind){if(tab==1)emptyList() else db.list(kind)}
- Scaffold(containerColor=bg,topBar={Column(Modifier.fillMaxWidth().background(bg).padding(20.dp)){Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(9.dp).background(orange,RoundedCornerShape(50)));Spacer(Modifier.width(9.dp));Text("BOE / BLACK FORGE",color=orange,fontWeight=FontWeight.Black,fontSize=12.sp,letterSpacing=2.sp);Spacer(Modifier.weight(1f));Text("OFFLINE FIRST",color=muted,fontSize=9.sp)};Text("Build what survives.",color=Color.White,fontSize=29.sp,fontWeight=FontWeight.Black,modifier=Modifier.padding(top=18.dp));Text("Evidence before expenditure. Revenue before vanity.",color=muted,fontSize=12.sp)}},bottomBar={NavigationBar(containerColor=panel){tabs.forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Text(listOf("⌖","₨","◎","⚒","▣","◆")[i])},label={Text(when(s){"Opportunity"->"Radar";"Customer"->"Customers";"Asset"->"Vault";else->s},fontSize=9.sp)},colors=NavigationBarItemDefaults.colors(selectedIconColor=orange,selectedTextColor=orange,indicatorColor=orange.copy(alpha=.12f),unselectedTextColor=muted))}}},floatingActionButton={if(tab!=1)FloatingActionButton(onClick={adding=true},containerColor=orange,contentColor=Color.Black){Icon(Icons.Default.Add,"Add")}}){pad->
+ Scaffold(containerColor=bg,topBar={Column(Modifier.fillMaxWidth().background(bg).padding(20.dp)){Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(9.dp).background(orange,RoundedCornerShape(50)));Spacer(Modifier.width(9.dp));Text("BOE / BLACK FORGE",color=orange,fontWeight=FontWeight.Black,fontSize=12.sp,letterSpacing=2.sp);Spacer(Modifier.weight(1f));Text("OFFLINE FIRST",color=muted,fontSize=9.sp);IconButton(onClick={exportLauncher.launch("blackforge-backup.json")}){Icon(Icons.Default.FileDownload,"Export backup",tint=orange)}};Text("Build what survives.",color=Color.White,fontSize=29.sp,fontWeight=FontWeight.Black,modifier=Modifier.padding(top=18.dp));Text("Evidence before expenditure. Revenue before vanity.",color=muted,fontSize=12.sp)}},bottomBar={NavigationBar(containerColor=panel){tabs.forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Text(listOf("⌖","₨","◎","⚒","▣","◆")[i])},label={Text(when(s){"Opportunity"->"Radar";"Customer"->"Customers";"Asset"->"Vault";else->s},fontSize=9.sp)},colors=NavigationBarItemDefaults.colors(selectedIconColor=orange,selectedTextColor=orange,indicatorColor=orange.copy(alpha=.12f),unselectedTextColor=muted))}}},floatingActionButton={if(tab!=1)FloatingActionButton(onClick={adding=true},containerColor=orange,contentColor=Color.Black){Icon(Icons.Default.Add,"Add")}}){pad->
  Column(Modifier.padding(pad).fillMaxSize().padding(horizontal=16.dp)){when(tab){
  0->{val all=remember(revision){db.list("Opportunity")};Row(Modifier.fillMaxWidth().padding(vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){Metric("OPPORTUNITIES",all.size.toString(),Modifier.weight(1f));Metric("VALIDATED",all.count{it.stage=="Validated"}.toString(),Modifier.weight(1f));Metric("CUSTOMERS WON",db.list("Customer").count{it.stage=="Won"}.toString(),Modifier.weight(1f))};Heading("Opportunity Hunter","Find expensive problems with reachable buyers.");Entries("Opportunity",all,db){revision++}}
  1->Survival()
