@@ -78,6 +78,10 @@ class ForgeDB(c:Context):SQLiteOpenHelper(c,"blackforge.db",null,1){
 }
 class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);val db=ForgeDB(this);setContent{MaterialTheme(colorScheme=darkColorScheme(primary=orange,background=bg,surface=panel)){Forge(db)}}}}
 @Composable fun Forge(db:ForgeDB){
+ val tabs=listOf("Opportunity","Survival","Customer","Experiment","Product","Asset")
+ var tab by remember{mutableIntStateOf(0)}
+ var revision by remember{mutableIntStateOf(0)}
+ var adding by remember{mutableStateOf(false)}
  val contextForExport=androidx.compose.ui.platform.LocalContext.current
  val exportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
   if(uri!=null) contextForExport.contentResolver.openOutputStream(uri)?.use{it.write(db.exportJson().toByteArray(Charsets.UTF_8))}
@@ -92,7 +96,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
    android.widget.Toast.makeText(contextForExport,"Restore failed: ${e.message ?: "invalid backup"}",android.widget.Toast.LENGTH_LONG).show()
   }
  }
- val tabs=listOf("Opportunity","Survival","Customer","Experiment","Product","Asset");var tab by remember{mutableIntStateOf(0)};var revision by remember{mutableIntStateOf(0)};var adding by remember{mutableStateOf(false)};val kind=if(tab==0)"Opportunity" else tabs[tab];val rows=remember(revision,kind){if(tab==1)emptyList() else db.list(kind)}
+ val kind=if(tab==0)"Opportunity" else tabs[tab];val rows=remember(revision,kind){if(tab==1)emptyList() else db.list(kind)}
  Scaffold(containerColor=bg,topBar={Column(Modifier.fillMaxWidth().background(bg).padding(20.dp)){Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(9.dp).background(orange,RoundedCornerShape(50)));Spacer(Modifier.width(9.dp));Text("BOE / BLACK FORGE",color=orange,fontWeight=FontWeight.Black,fontSize=12.sp,letterSpacing=2.sp);Spacer(Modifier.weight(1f));Text("OFFLINE FIRST",color=muted,fontSize=9.sp);TextButton(onClick={importLauncher.launch(arrayOf("application/json","text/json"))}){Text("IMPORT",color=muted,fontSize=9.sp)}
  IconButton(onClick={exportLauncher.launch("blackforge-backup.json")}){Icon(Icons.Default.FileDownload,"Export backup",tint=orange)}};Text("Build what survives.",color=Color.White,fontSize=29.sp,fontWeight=FontWeight.Black,modifier=Modifier.padding(top=18.dp));Text("Evidence before expenditure. Revenue before vanity.",color=muted,fontSize=12.sp)}},bottomBar={NavigationBar(containerColor=panel){tabs.forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Text(listOf("⌖","₨","◎","⚒","▣","◆")[i])},label={Text(when(s){"Opportunity"->"Radar";"Customer"->"Customers";"Asset"->"Vault";else->s},fontSize=9.sp)},colors=NavigationBarItemDefaults.colors(selectedIconColor=orange,selectedTextColor=orange,indicatorColor=orange.copy(alpha=.12f),unselectedTextColor=muted))}}},floatingActionButton={if(tab!=1)FloatingActionButton(onClick={adding=true},containerColor=orange,contentColor=Color.Black){Icon(Icons.Default.Add,"Add")}}){pad->
  Column(Modifier.padding(pad).fillMaxSize().padding(horizontal=16.dp)){when(tab){
