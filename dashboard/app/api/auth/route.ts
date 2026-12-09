@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { AUTH_PASSWORD } from '@/lib/config'
+import { createHash } from 'node:crypto'
 
 export const dynamic = 'force-dynamic'
 const COOKIE = 'blackforge_session'
@@ -22,10 +23,11 @@ export async function POST(request: Request) {
   if (!AUTH_PASSWORD) return NextResponse.json({ authenticated: false, error: 'Set AUTH_PASSWORD before enabling the workspace.' }, { status: 503 })
   try {
     const body = await request.json()
-    if (typeof body.password !== 'string' || body.password.length > 1024 || body.password !== AUTH_PASSWORD) {
-      return NextResponse.json({ authenticated: false, error: 'Invalid password' }, { status: 401 })
+    if (typeof body.password !== 'string' || body.password.length > 1024 || !timingSafeEqual(createHash('sha256').update(body.password).digest(), createHash('sha256').update(AUTH_PASSWORD).digest())) {
+      return NextResponse.json({ authenticated: false, error: 'Invalid password' }, { status: 401, headers: { 'Cache-Control': 'no-store' } })
     }
     const response = NextResponse.json({ authenticated: true })
+    response.headers.set('Cache-Control', 'no-store')
     response.cookies.set(COOKIE, sessionToken(), {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
